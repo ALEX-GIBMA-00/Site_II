@@ -1,29 +1,75 @@
 name: Deploy to GitHub Pages
-on: { push: { branches: [ main ] } }
-permissions: { contents: read, pages: write, id-token: write }
-concurrency: { group: "pages", cancel-in-progress: false }
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
-        with: { node-version: '20' }
-      - name: Install
-        run: npm ci --frozen-lockfile
+        with:
+          node-version: '20'
+
+      # Вибери менеджер пакетів, який реально у фронтенді
+      - name: Install (yarn)
+        if: ${{ hashFiles('frontend/yarn.lock') != '' }}
+        run: yarn install --frozen-lockfile
         working-directory: frontend
-      - name: Build
+
+      - name: Install (npm)
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
+        run: npm ci
+        working-directory: frontend
+
+      # Збірка з базовим підшляхом /Site_II/ без змін у коді
+      - name: Build (yarn)
+        if: ${{ hashFiles('frontend/yarn.lock') != '' }}
+        run: yarn build --base=/Site_II/
+        working-directory: frontend
+
+      - name: Build (npm)
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm run build -- --base=/Site_II/
         working-directory: frontend
+
+      # Визначаємо каталог збірки автоматично
+      - name: Detect build dir
+        run: |
+          cd frontend
+          if [ -d dist ]; then echo "BUILD_DIR=dist" >> $GITHUB_ENV
+          elif [ -d build ]; then echo "BUILD_DIR=build" >> $GITHUB_ENV
+          elif [ -d out ]; then echo "BUILD_DIR=out" >> $GITHUB_ENV
+          else echo "No build dir found"; ls -la; exit 1; fi
+
+      # SPA fallback (не зашкодить навіть для статичного сайту)
       - name: SPA 404
-        run: cp dist/index.html dist/404.html || true
+        run: cp "$BUILD_DIR/index.html" "$BUILD_DIR/404.html" || true
         working-directory: frontend
-      - uses: actions/upload-pages-artifact@v3
-        with: { path: frontend/dist }
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/${{ env.BUILD_DIR }}
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    environment: { name: github-pages, url: ${{ steps.deployment.outputs.page_url }} }
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
