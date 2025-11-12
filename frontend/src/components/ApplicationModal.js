@@ -135,21 +135,15 @@ export default function ApplicationModal({ isOpen, onClose }) {
               <Label htmlFor="phone" className="text-slate-300">
                 Телефон
               </Label>
-              <InputMask
-                mask="+380 (99) 999-99-99"
+              <Input
+                id="phone"
+                data-testid="input-phone"
+                type="tel"
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              >
-                {(inputProps) => (
-                  <Input
-                    {...inputProps}
-                    id="phone"
-                    data-testid="input-phone"
-                    className="bg-slate-900 border-slate-700 text-white mt-1"
-                    placeholder="+380 (XX) XXX-XX-XX"
-                  />
-                )}
-              </InputMask>
+                className="bg-slate-900 border-slate-700 text-white mt-1"
+                placeholder="+380 (XX) XXX-XX-XX"
+              />
             </div>
 
             {/* Email */}
