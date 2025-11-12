@@ -16,6 +16,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      BASE_PATH: /Site_II/   # підшлях для Project Pages
     steps:
       - uses: actions/checkout@v4
 
@@ -23,46 +25,49 @@ jobs:
         with:
           node-version: '20'
 
-      # Вибери менеджер пакетів, який реально у фронтенді
+      # де пакет: у frontend/ чи в корені
+      - name: Detect workspace
+        run: |
+          if [ -f frontend/package.json ]; then echo "WORKDIR=frontend" >> $GITHUB_ENV; else echo "WORKDIR=." >> $GITHUB_ENV; fi
+
+      # встановлення залежностей
       - name: Install (yarn)
-        if: ${{ hashFiles('frontend/yarn.lock') != '' }}
+        if: ${{ hashFiles(format('{0}/yarn.lock', env.WORKDIR)) != '' }}
         run: yarn install --frozen-lockfile
-        working-directory: frontend
+        working-directory: ${{ env.WORKDIR }}
 
       - name: Install (npm)
-        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
+        if: ${{ hashFiles(format('{0}/package-lock.json', env.WORKDIR)) != '' }}
         run: npm ci
-        working-directory: frontend
+        working-directory: ${{ env.WORKDIR }}
 
-      # Збірка з базовим підшляхом /Site_II/ без змін у коді
+      # CRA потребує PUBLIC_URL, щоб шляхи працювали на /Site_II/
       - name: Build (yarn)
-        if: ${{ hashFiles('frontend/yarn.lock') != '' }}
-        run: yarn build --base=/Site_II/
-        working-directory: frontend
+        if: ${{ hashFiles(format('{0}/yarn.lock', env.WORKDIR)) != '' }}
+        run: PUBLIC_URL=${BASE_PATH} yarn build
+        working-directory: ${{ env.WORKDIR }}
 
       - name: Build (npm)
-        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
-        run: npm run build -- --base=/Site_II/
-        working-directory: frontend
+        if: ${{ hashFiles(format('{0}/package-lock.json', env.WORKDIR)) != '' }}
+        run: PUBLIC_URL=${BASE_PATH} npm run build
+        working-directory: ${{ env.WORKDIR }}
 
-      # Визначаємо каталог збірки автоматично
+      # визначаємо папку збірки (CRA = build)
       - name: Detect build dir
         run: |
-          cd frontend
-          if [ -d dist ]; then echo "BUILD_DIR=dist" >> $GITHUB_ENV
-          elif [ -d build ]; then echo "BUILD_DIR=build" >> $GITHUB_ENV
-          elif [ -d out ]; then echo "BUILD_DIR=out" >> $GITHUB_ENV
-          else echo "No build dir found"; ls -la; exit 1; fi
+          for d in build dist out; do
+            if [ -d "${{ env.WORKDIR }}/$d" ]; then echo "BUILD_DIR=$d" >> $GITHUB_ENV; exit 0; fi
+          done
+          echo "No build dir"; ls -la "${{ env.WORKDIR }}"; exit 1
 
-      # SPA fallback (не зашкодить навіть для статичного сайту)
+      # SPA fallback
       - name: SPA 404
-        run: cp "$BUILD_DIR/index.html" "$BUILD_DIR/404.html" || true
-        working-directory: frontend
+        run: cp "${{ env.WORKDIR }}/${{ env.BUILD_DIR }}/index.html" "${{ env.WORKDIR }}/${{ env.BUILD_DIR }}/404.html" || true
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: frontend/${{ env.BUILD_DIR }}
+          path: ${{ env.WORKDIR }}/${{ env.BUILD_DIR }}
 
   deploy:
     needs: build
@@ -73,3 +78,4 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
